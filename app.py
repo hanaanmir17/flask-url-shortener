@@ -1,6 +1,7 @@
 """A minimal URL shortener built with Flask (in-memory storage)."""
 import string
 import random
+from urllib.parse import urlsplit
 
 from flask import Flask, redirect, render_template_string, request
 
@@ -15,6 +16,9 @@ PAGE = """
   <input type="url" name="url" placeholder="https://example.com" required style="width:300px">
   <button type="submit">Shorten</button>
 </form>
+{% if error %}
+  <p>{{ error }}</p>
+{% endif %}
 {% if short_url %}
   <p>Short URL: <a href="{{ short_url }}">{{ short_url }}</a></p>
 {% endif %}
@@ -34,11 +38,22 @@ def generate_code(length=6):
             return code
 
 
+def is_web_url(url):
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.netloc)
+
+
 @app.route("/", methods=["GET", "POST"])
 def index():
     short_url = None
     if request.method == "POST":
-        target = request.form["url"]
+        target = request.form.get("url", "").strip()
+        if not is_web_url(target):
+            error = "Enter a full URL starting with http:// or https://"
+            return render_template_string(PAGE, error=error, urls=url_map), 400
         code = generate_code()
         url_map[code] = target
         short_url = request.host_url + code
